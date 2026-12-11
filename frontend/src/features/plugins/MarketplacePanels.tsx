@@ -9,7 +9,7 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ConfigurableDataTable } from "../../components/ui/configurable-data-table.js";
 import { Modal } from "../../components/ui/modal.js";
@@ -28,18 +28,7 @@ import {
   type CatalogRelease,
 } from "./catalog-release.js";
 
-type Marketplace = {
-  id: string;
-  name: string;
-  owner: string;
-  repository: string;
-  enabled: boolean | number;
-  isDefault: boolean | number;
-  trustState: string;
-  keyFingerprint: string | null;
-  lastSyncedAt: string | number | null;
-  lastErrorCode: string | null;
-};
+import { marketplaceSources, type Marketplace } from "./marketplace-sync.js";
 
 export function MarketplacePanels({
   onSelectPackage,
@@ -69,17 +58,14 @@ export function MarketplacePanels({
     null,
   );
   const [editedSourceName, setEditedSourceName] = useState("");
-  const catalogSyncAttempted = useRef(false);
-  const [catalogReady, setCatalogReady] = useState(false);
   const sources = useQuery({
-    queryKey: ["plugin-marketplaces"],
-    queryFn: () => api<{ items: Marketplace[] }>("/api/v1/plugin-marketplaces"),
+    ...marketplaceSources,
     enabled: canReadSources,
   });
   const catalog = useQuery({
     queryKey: ["plugin-catalog"],
     queryFn: () => api<{ items: CatalogRelease[] }>("/api/v1/plugin-catalog"),
-    enabled: view === "catalog" && catalogReady,
+    enabled: view === "catalog",
   });
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ["plugin-marketplaces"] });
@@ -179,58 +165,6 @@ export function MarketplacePanels({
     },
     onError: (error: Error) => toast.error(error.message),
   });
-  useEffect(() => {
-    if (view !== "catalog") {
-      catalogSyncAttempted.current = false;
-      setCatalogReady(false);
-      return;
-    }
-    if (catalogSyncAttempted.current) return;
-    if (canReadSources && sources.isPending) return;
-
-    catalogSyncAttempted.current = true;
-    const enabledSources = canReadSources
-      ? (sources.data?.items ?? []).filter((source) => Boolean(source.enabled))
-      : [];
-    if (!canUpdateSource || enabledSources.length === 0) {
-      setCatalogReady(true);
-      return;
-    }
-
-    setCatalogReady(false);
-    void Promise.allSettled(
-      enabledSources.map((source) =>
-        api(
-          `/api/v1/plugin-marketplaces/${encodeURIComponent(source.id)}/sync`,
-          { method: "POST" },
-        ),
-      ),
-    ).then(async (results) => {
-      let refreshFailed = results.some(
-        (result) => result.status === "rejected",
-      );
-      try {
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: ["plugin-marketplaces"] }),
-          queryClient.invalidateQueries({ queryKey: ["plugin-catalog"] }),
-        ]);
-      } catch {
-        refreshFailed = true;
-      }
-      if (refreshFailed) {
-        toast.error(t("plugins.marketplaceAutoSyncFailed"));
-      }
-      setCatalogReady(true);
-    });
-  }, [
-    canReadSources,
-    canUpdateSource,
-    queryClient,
-    sources.data?.items,
-    sources.isPending,
-    t,
-    view,
-  ]);
   const catalogRows = useMemo(() => {
     const search = catalogSearch.trim().toLocaleLowerCase();
     return (catalog.data?.items ?? []).filter((release) =>

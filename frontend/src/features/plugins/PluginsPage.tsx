@@ -45,6 +45,7 @@ import {
   type PluginSupportDiagnostic,
 } from "./support-report.js";
 import { MarketplacePanels } from "./MarketplacePanels.js";
+import { useMarketplaceSyncOnEntry } from "./marketplace-sync.js";
 import { PluginMcpSettings } from "./PluginMcpSettings.js";
 import {
   downloadCatalogRelease,
@@ -338,6 +339,13 @@ export default function PluginsPage() {
         runtimeCredential: PluginRuntimeCredential | null;
       }>("/api/v1/plugins"),
   });
+  useMarketplaceSyncOnEntry(
+    activeTab === "catalog" ||
+      (activeTab === "installed" &&
+        plugins.data?.items.some((plugin) => plugin.status === "installed"))
+      ? activeTab
+      : null,
+  );
   const catalog = useQuery({
     queryKey: ["plugin-catalog"],
     queryFn: () => api<{ items: CatalogRelease[] }>("/api/v1/plugin-catalog"),

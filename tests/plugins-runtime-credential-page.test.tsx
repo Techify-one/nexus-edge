@@ -34,11 +34,15 @@ function renderPage(
     catalog?: Array<Record<string, unknown>>;
     marketplaces?: Array<Record<string, unknown>>;
     packageBytes?: Uint8Array;
+    catalogAfterSync?: Array<Record<string, unknown>>;
+    onSync?: (url: string) => Promise<Response>;
+    rules?: Parameters<typeof ability.update>[0];
   } = {},
 ) {
   const accountId = "a".repeat(32);
   const requests: string[] = [];
   const syncRequests: string[] = [];
+  let synced = false;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -46,6 +50,9 @@ function renderPage(
       requests.push(url);
       if (url.endsWith("/sync") && init?.method === "POST") {
         syncRequests.push(url);
+        const response = await (options.onSync?.(url) ?? Response.json({}));
+        if (response.ok) synced = true;
+        return response;
       }
       if (url.endsWith("/package") && options.packageBytes) {
         return new Response(options.packageBytes.slice().buffer, {
@@ -62,12 +69,17 @@ function renderPage(
           : url.endsWith("/api/v1/plugin-marketplaces")
             ? { items: options.marketplaces ?? [] }
             : url.endsWith("/api/v1/plugin-catalog")
-              ? { items: options.catalog ?? [] }
+              ? {
+                  items:
+                    (synced ? options.catalogAfterSync : undefined) ??
+                    options.catalog ??
+                    [],
+                }
               : { tableId: "core.plugins", config: null, updatedAt: null };
       return Response.json(body);
     }),
   );
-  ability.update([{ action: "manage", subject: "all" }]);
+  ability.update(options.rules ?? [{ action: "manage", subject: "all" }]);
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -316,8 +328,18 @@ describe("plugin runtime credential onboarding", () => {
     ).toBeTruthy();
   });
 
-  it("shows an update with release notes before downloading its package", async () => {
-    const { requests } = renderPage(true, {
+  it("checks for updates on direct entry to Installed and only downloads on click", async () => {
+    const { requests, syncRequests } = renderPage(true, {
+      marketplaces: [
+        { id: "mkt_off", enabled: false },
+        { id: "mkt_unavailable", enabled: true },
+        { id: "mkt_techfire", enabled: true },
+      ],
+      onSync: async (url) =>
+        Response.json(
+          {},
+          { status: url.includes("mkt_unavailable") ? 503 : 200 },
+        ),
       plugins: [
         {
           id: "meta_ads",
@@ -346,7 +368,7 @@ describe("plugin runtime credential onboarding", () => {
         ),
         "backend/worker.mjs": strToU8("export default {}"),
       }),
-      catalog: [
+      catalogAfterSync: [
         {
           id: "rel_meta_ads_210",
           marketplaceId: "mkt_techfire",
@@ -377,6 +399,10 @@ describe("plugin runtime credential onboarding", () => {
       await screen.findByText("Correções de relatórios e novos filtros."),
     ).toBeTruthy();
     expect(screen.getByText(/2\.0\.0.*2\.1\.0/u)).toBeTruthy();
+    expect(syncRequests).toEqual([
+      "/api/v1/plugin-marketplaces/mkt_unavailable/sync",
+      "/api/v1/plugin-marketplaces/mkt_techfire/sync",
+    ]);
     expect(requests).not.toContain(
       "/api/v1/plugin-catalog/rel_meta_ads_210/package",
     );
@@ -395,8 +421,13 @@ describe("plugin runtime credential onboarding", () => {
     expect(requests).not.toContain("/api/v1/plugin-operations");
   });
 
-  it("offers the update for a plugin installed without a recorded marketplace", async () => {
-    renderPage(true, {
+  it("shows known updates without syncing when marketplace update permission is absent", async () => {
+    const { syncRequests } = renderPage(true, {
+      rules: [
+        { action: "manage", subject: "core.plugin" },
+        { action: "read", subject: "core.marketplace" },
+      ],
+      marketplaces: [{ id: "mkt_techfire", enabled: true }],
       plugins: [
         {
           id: "meeting_recorder",
@@ -436,6 +467,7 @@ describe("plugin runtime credential onboarding", () => {
         name: /^(Atualização disponível|Update available) Meeting Recorder$/,
       }),
     ).toBeTruthy();
+    expect(syncRequests).toEqual([]);
   });
 
   it("does not offer cross-source updates on installed plugins", async () => {
