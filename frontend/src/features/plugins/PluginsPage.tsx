@@ -120,6 +120,9 @@ type PluginParts = {
 
 type PluginTab = "installed" | "catalog" | "marketplaces";
 
+const pluginDetailsActionClassName =
+  "min-h-9 max-w-full gap-1.5 rounded-lg px-3 py-1.5 [&_svg]:shrink-0";
+
 function RuntimeCredentialGuide({
   accountId,
   inputId,
@@ -1373,6 +1376,7 @@ export default function PluginsPage() {
         description={
           selected ? `${selected.id} · ${selected.installedVersion}` : undefined
         }
+        contentClassName="sm:w-[calc(100%-1.5rem)] sm:max-w-3xl"
       >
         {selected && (
           <div className="space-y-4 text-sm">
@@ -1398,11 +1402,11 @@ export default function PluginsPage() {
               <PluginMcpSettings key={selected.id} pluginId={selected.id} />
             )}
             {updateFor(selected) && (
-              <section className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
-                <h3 className="font-semibold text-amber-900">
+              <section className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-700">
+                <h3 className="font-semibold">
                   {t("plugins.updateAvailable")}
                 </h3>
-                <p className="text-amber-900">
+                <p>
                   {t("plugins.updateVersions", {
                     current: selected.installedVersion,
                     next: updateFor(selected)!.version,
@@ -1411,16 +1415,14 @@ export default function PluginsPage() {
                   {updateFor(selected)!.marketplaceName}
                 </p>
                 <div>
-                  <h4 className="font-semibold text-amber-900">
-                    {t("plugins.changelog")}
-                  </h4>
-                  <p className="mt-1 whitespace-pre-wrap break-words text-amber-950">
+                  <h4 className="font-semibold">{t("plugins.changelog")}</h4>
+                  <p className="mt-1 whitespace-pre-wrap break-words">
                     {updateFor(selected)!.changelog?.trim() ||
                       t("plugins.noChangelog")}
                   </p>
                 </div>
                 {!Boolean(updateFor(selected)!.compatible) && (
-                  <p className="font-medium text-amber-900">
+                  <p className="font-medium">
                     {updateFor(selected)!.compatibilityReason ===
                     "marketplace_revalidation_required"
                       ? t("plugins.updateUnavailable")
@@ -1428,15 +1430,16 @@ export default function PluginsPage() {
                   </p>
                 )}
                 {!canUpdate && (
-                  <p className="font-medium text-amber-900">
+                  <p className="font-medium">
                     {t("plugins.permissionRequired")}
                   </p>
                 )}
               </section>
             )}
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               {updateFor(selected) && canUpdate && (
                 <Button
+                  className={pluginDetailsActionClassName}
                   busy={downloadUpdate.isPending}
                   disabled={!Boolean(updateFor(selected)!.compatible)}
                   onClick={() => downloadUpdate.mutate(updateFor(selected)!)}
@@ -1449,6 +1452,7 @@ export default function PluginsPage() {
                 ["installed", "disabled"].includes(selected.status) && (
                   <Button
                     variant="secondary"
+                    className={pluginDetailsActionClassName}
                     busy={downloadPackage.isPending || archivePackage.isPending}
                     title={
                       Boolean(selected.packageAvailable)
@@ -1464,6 +1468,7 @@ export default function PluginsPage() {
               {canUpdate && selected.status === "installed" && (
                 <Button
                   variant="secondary"
+                  className={pluginDetailsActionClassName}
                   onClick={() => {
                     setSelected(null);
                     setSupportReport(null);
@@ -1478,6 +1483,7 @@ export default function PluginsPage() {
                 ["installed", "disabled"].includes(selected.status) && (
                   <Button
                     variant="secondary"
+                    className={pluginDetailsActionClassName}
                     busy={togglePlugin.isPending}
                     onClick={() => togglePlugin.mutate(selected)}
                   >
@@ -1494,6 +1500,7 @@ export default function PluginsPage() {
               {canDelete && (
                 <Button
                   variant="danger"
+                  className={pluginDetailsActionClassName}
                   onClick={() =>
                     confirm(
                       t(
